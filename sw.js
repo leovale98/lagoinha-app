@@ -1,5 +1,5 @@
 /* Service worker: deixa o sistema abrir e funcionar sem sinal. */
-const V = '20261213161737';
+const V = '20261213162515';
 const SHELL = 'lag-shell-' + V;
 const RUN = 'lag-run';
 const FOTOS = 'lag-fotos';
@@ -52,7 +52,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
   e.waitUntil(self.registration.showNotification(d.title || 'Lagoinha · Comissionamento', {
-    body: d.body || '', tag: d.tag || 'lag', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || './#permissoes' }
+    body: d.body || '', tag: d.tag || 'lag', renotify: !!(d.renotify && d.tag), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || './#permissoes' }
   }));
 });
 self.addEventListener('notificationclick', e => {
