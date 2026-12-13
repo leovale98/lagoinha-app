@@ -55,9 +55,25 @@
     return res ? res.data : null;
   }
 
+  // Lista diária da HD publicada junto com o site (dados/hd_diario.json, atualizada todo dia pela tarefa agendada).
+  // Entra por baixo do Supabase: o que existir no banco (edição feita na plataforma) prevalece sobre o arquivo.
+  const STAT = { diar: 1, dirp: 1 };
+  let statP = null, statT = 0;
+  function loadStatic() {
+    if (!statP || Date.now() - statT > 6e5) {
+      statT = Date.now();
+      statP = fetch('dados/hd_diario.json?t=' + Math.floor(statT / 6e5), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
+        .then(j => { if (!j) statT = 0; return j || {}; });
+    }
+    return statP;
+  }
+  async function staticOf(col) { if (!STAT[col]) return {}; const j = await loadStatic(); const o = {}; Object.entries(j[col] || {}).forEach(([id, d]) => { o[col + '/' + id] = d; }); return o; }
   async function fetchDoc(path) {
     const rows = await call(() => sb.from('docs').select('path,data').eq('path', path).limit(1));
-    setLocal(path, rows && rows.length ? rows[0].data : null);
+    let d = rows && rows.length ? rows[0].data : null;
+    if (d == null && STAT[colOf(path)]) d = (await staticOf(colOf(path)))[path] || null;
+    if (d && d._x) d = null; // linha da lista HD apagada na plataforma
+    setLocal(path, d);
   }
   async function fetchCol(col) {
     const out = {}; let from = 0;
@@ -66,6 +82,8 @@
       (rows || []).forEach(r => out[r.path] = r.data);
       if (!rows || rows.length < 1000) break; from += 1000;
     }
+    const st = await staticOf(col); Object.keys(st).forEach(p => { if (!(p in out)) out[p] = st[p]; });
+    Object.keys(out).forEach(p => { if (out[p] && out[p]._x) delete out[p]; });
     Object.keys(C).filter(p => colOf(p) === col && !(p in out)).forEach(p => { delete C[p]; cOp('readwrite', s => s.delete(p)); });
     Object.entries(out).forEach(([p, d]) => { C[p] = d; cOp('readwrite', s => s.put(d, p)); });
     emitCol(col); Object.keys(out).forEach(emitDoc);
@@ -80,7 +98,13 @@
         async get() { await cacheReady; try { await fetchDoc(path); } catch (e) { if (e !== OFF && e.code !== 'offline') throw e; } return snap(path, C[path]); },
         async set(v) { roGuard(); await call(() => sb.from('docs').upsert({ path, data: v })); setLocal(path, clone(v)); },
         async update(v) { roGuard(); await call(() => sb.rpc('doc_merge', { p: path, patch: v })); setLocal(path, deepMerge(C[path], v)); },
-        async delete() { roGuard(); await call(() => sb.from('docs').delete().eq('path', path)); setLocal(path, null); },
+        async delete() {
+          roGuard();
+          // linha que veio da lista diária da HD: marca como apagada no banco, senão o arquivo a traria de volta
+          if (STAT[colOf(path)] && (await staticOf(colOf(path)))[path]) await call(() => sb.from('docs').upsert({ path, data: { _x: 1 } }));
+          else await call(() => sb.from('docs').delete().eq('path', path));
+          setLocal(path, null);
+        },
         onSnapshot(fn, err) {
           (docL[path] = docL[path] || []).push(fn);
           cacheReady.then(() => { if (path in C) fn(snap(path, C[path])); fetchDoc(path).catch(e => { if (!(path in C)) fn(snap(path, null)); if (err && e.code !== 'offline') err(e); }); });
@@ -105,7 +129,7 @@
     if (chan) return;
     chan = sb.channel('docs-live').on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, pl => {
       if (pl.eventType === 'DELETE') { if (pl.old && pl.old.path) setLocal(pl.old.path, null); }
-      else if (pl.new && pl.new.path) setLocal(pl.new.path, pl.new.data);
+      else if (pl.new && pl.new.path) setLocal(pl.new.path, pl.new.data && pl.new.data._x ? null : pl.new.data);
     }).subscribe(st => { if (st === 'SUBSCRIBED') refetchAll(); });
   }
   window.addEventListener('online', () => { refetchAll(); });

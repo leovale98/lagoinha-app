@@ -1,5 +1,5 @@
 /* Service worker: deixa o sistema abrir e funcionar sem sinal. */
-const V = '20261213151837';
+const V = '20261213153420';
 const SHELL = 'lag-shell-' + V;
 const RUN = 'lag-run';
 const FOTOS = 'lag-fotos';
@@ -18,7 +18,7 @@ function timeout(ms) { return new Promise((_, rj) => setTimeout(() => rj(new Err
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (/\/(tutorial|apresentacao)\//.test(url.pathname) || req.headers.has('range')) return; // vídeo e página de apresentação: deixa o navegador tratar
+  if (/\/(tutorial|apresentacao|dados)\//.test(url.pathname) || req.headers.has('range')) return; // vídeo, página de apresentação e dados diários da HD: deixa o navegador tratar
   // Página principal: tenta a rede (pega versão nova), cai para a cópia guardada sem sinal
   if (req.mode === 'navigate') {
     // só a página do sistema é guardada como index.html; outras páginas do site seguem direto pela rede
