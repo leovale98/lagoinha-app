@@ -67,7 +67,7 @@
     }
     return statP;
   }
-  async function staticOf(col) { if (!STAT[col]) return {}; const j = await loadStatic(); const o = {}; Object.entries(j[col] || {}).forEach(([id, d]) => { o[col + '/' + id] = d; }); return o; }
+  async function staticOf(col) { if (!STAT[col]) return {}; const j = await loadStatic(); const o = {}; Object.entries(j[col] || {}).forEach(([id, d]) => { o[col + '/' + id] = (d && typeof d === 'object' && !d._x) ? Object.assign({ _st: 1 }, d) : d; }); return o; }
   async function fetchDoc(path) {
     const rows = await call(() => sb.from('docs').select('path,data').eq('path', path).limit(1));
     let d = rows && rows.length ? rows[0].data : null;
