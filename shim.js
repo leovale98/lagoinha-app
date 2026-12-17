@@ -157,11 +157,13 @@
   // ---------- fotos e downloads ----------
   const blobUrl = id => `${CFG.url}/storage/v1/object/public/fotos/${encodeURIComponent(id)}.jpg`;
   const assets = {
-    async upload(blob) {
+    async upload(blob, o) {
       roGuard();
       const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, '');
-      await call(() => sb.storage.from('fotos').upload(id + '.jpg', blob, { contentType: 'image/jpeg', upsert: false }));
-      return { id, url: blobUrl(id), sizeBytes: blob.size, contentType: 'image/jpeg' };
+      // v333: mantém o tipo real (PDF, planilha etc.); o nome no bucket continua id.jpg para não mudar os endereços
+      const ct = (o && o.type) || blob.type || 'image/jpeg';
+      await call(() => sb.storage.from('fotos').upload(id + '.jpg', blob, { contentType: ct, upsert: false }));
+      return { id, url: blobUrl(id), sizeBytes: blob.size, contentType: ct };
     },
     async list() { return { assets: [], usage: {} }; },
     async delete() { }
