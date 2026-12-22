@@ -1,9 +1,10 @@
 /* Service worker: deixa o sistema abrir e funcionar sem sinal. */
-const V = '20261222113443';
+const V = '20261222115309';
 const SHELL = 'lag-shell-' + V;
 const RUN = 'lag-run';
 const FOTOS = 'lag-fotos';
 const SB = 'https://poimrjejrewrpgoxrfqp.supabase.co';
+const FL = 'https://lagoinha-arquivos.leonardoavsd2.workers.dev';
 const FILES = ['./', './index.html', './shim.js', './manifest.webmanifest', './lib/supabase.js', './lib/three.min.js', './lib/OrbitControls.js', './lib/jspdf.umd.min.js', './lib/jspdf.plugin.autotable.min.js', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -31,7 +32,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   // Fotos das inspeções: guarda no aparelho depois da primeira vez
-  if (SB && req.url.startsWith(SB + '/storage/v1/object/public/')) {
+  if ((SB && req.url.startsWith(SB + '/storage/v1/object/public/')) || (FL && req.method === 'GET' && req.url.startsWith(FL + '/f/'))) {
     e.respondWith(caches.open(FOTOS).then(async c => { const hit = await c.match(req); if (hit) return hit; const r = await fetch(req); if (r.ok) c.put(req, r.clone()); return r; }));
     return;
   }

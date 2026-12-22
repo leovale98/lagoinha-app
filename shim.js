@@ -155,14 +155,26 @@
   }
 
   // ---------- fotos e downloads ----------
-  const blobUrl = id => `${CFG.url}/storage/v1/object/public/fotos/${encodeURIComponent(id)}.jpg`;
+  // v333s: com CFG.files (Worker da Cloudflare) as fotos e anexos vão para o R2; sem ele, continua no Supabase
+  const FILES = (CFG.files || '').replace(/\/$/, '');
+  const blobUrl = id => FILES ? `${FILES}/f/${encodeURIComponent(id)}` : `${CFG.url}/storage/v1/object/public/fotos/${encodeURIComponent(id)}.jpg`;
   const assets = {
     async upload(blob, o) {
       roGuard();
       const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, '');
       // v333: mantém o tipo real (PDF, planilha etc.); o nome no bucket continua id.jpg para não mudar os endereços
       const ct = (o && o.type) || blob.type || 'image/jpeg';
-      await call(() => sb.storage.from('fotos').upload(id + '.jpg', blob, { contentType: ct, upsert: false }));
+      if (FILES) {
+        if (!navigator.onLine) throw OFF;
+        const { data } = await sb.auth.getSession(); const tk = data && data.session && data.session.access_token;
+        if (!tk) throw new Error('Faça login para enviar arquivos.');
+        let r; try { r = await fetch(`${FILES}/f/${id}`, { method: 'PUT', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': ct }, body: blob }); } catch (e) { throw OFF; }
+        if (!r.ok) {
+          // erro do servidor de arquivos (5xx): tenta o Supabase, que o Worker também consegue servir
+          if (r.status >= 500) await call(() => sb.storage.from('fotos').upload(id + '.jpg', blob, { contentType: ct, upsert: false }));
+          else { const t = await r.text().catch(() => ''); throw new Error(t || ('Falha no envio (' + r.status + ')')); }
+        }
+      } else await call(() => sb.storage.from('fotos').upload(id + '.jpg', blob, { contentType: ct, upsert: false }));
       return { id, url: blobUrl(id), sizeBytes: blob.size, contentType: ct };
     },
     async list() { return { assets: [], usage: {} }; },
